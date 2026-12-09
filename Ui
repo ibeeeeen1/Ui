@@ -1,0 +1,1078 @@
+-- ==============================================================================
+-- CIPHUB V99 | UI MODULE (UPLOAD KE GITHUB)
+-- ==============================================================================
+
+if not game:IsLoaded() then pcall(function() game.Loaded:Wait() end) end
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local LP = Players.LocalPlayer or Players:GetPropertyChangedSignal("LocalPlayer"):Wait() or Players.LocalPlayer
+
+local function safeWaitChild(parent, name, timeout)
+    if not parent then return nil end
+    local found = parent:FindFirstChild(name)
+    if found then return found end
+    local ok, res = pcall(function()
+        return parent:WaitForChild(name, timeout or 5)
+    end)
+    return ok and res or parent:FindFirstChild(name)
+end
+
+local function attachGui(sg)
+    local pg = LP and (LP:FindFirstChild("PlayerGui") or safeWaitChild(LP, "PlayerGui", 5))
+    if pg then
+        local ok = pcall(function() sg.Parent = pg end)
+        if ok and sg.Parent == pg then return pg end
+    end
+    if type(gethui) == "function" then
+        local ok, hui = pcall(gethui)
+        if ok and hui then
+            local okSet = pcall(function() sg.Parent = hui end)
+            if okSet and sg.Parent == hui then return hui end
+        end
+    end
+    local okCore = pcall(function() sg.Parent = CoreGui end)
+    if okCore then return CoreGui end
+    return pg
+end
+
+-- Cleanup UI Lama
+pcall(function()
+    local pg = LP and LP:FindFirstChild("PlayerGui")
+    if pg then
+        if pg:FindFirstChild("CiphubV99") then pg.CiphubV99:Destroy() end
+        if pg:FindFirstChild("CiphubToast") then pg.CiphubToast:Destroy() end
+    end
+    if type(gethui) == "function" then
+        local hui = gethui()
+        if hui then
+            if hui:FindFirstChild("CiphubV99") then hui.CiphubV99:Destroy() end
+            if hui:FindFirstChild("CiphubToast") then hui.CiphubToast:Destroy() end
+        end
+    end
+    if CoreGui:FindFirstChild("CiphubV99") then CoreGui.CiphubV99:Destroy() end
+    if CoreGui:FindFirstChild("CiphubToast") then CoreGui.CiphubToast:Destroy() end
+    if Lighting:FindFirstChild("CipsBlur") then Lighting.CipsBlur:Destroy() end
+    if LP and LP:FindFirstChild("Backpack") and LP.Backpack:FindFirstChild("⭐ CipTP") then
+        LP.Backpack["⭐ CipTP"]:Destroy()
+    end
+    if LP and LP.Character and LP.Character:FindFirstChild("⭐ CipTP") then
+        LP.Character["⭐ CipTP"]:Destroy()
+    end
+end)
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "CiphubV99"
+Gui.Enabled = true
+Gui.ResetOnSpawn = false
+Gui.IgnoreGuiInset = true
+Gui.DisplayOrder = 500
+Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+attachGui(Gui)
+
+local Blur = Instance.new("BlurEffect")
+Blur.Name = "CipsBlur"
+Blur.Size = 12
+Blur.Enabled = true
+Blur.Parent = Lighting
+
+local Theme = {
+    Main = Color3.fromRGB(14, 14, 20),
+    Sidebar = Color3.fromRGB(9, 9, 14),
+    Card = Color3.fromRGB(20, 20, 28),
+    CardAlt = Color3.fromRGB(25, 25, 35),
+    Accent = Color3.fromRGB(255, 255, 255),
+    Text = Color3.fromRGB(255, 255, 255),
+    SubText = Color3.fromRGB(210, 210, 215),
+    Stroke = Color3.fromRGB(65, 65, 88),
+    Button = Color3.fromRGB(35, 35, 48),
+    ToggleOn = Color3.fromRGB(255, 255, 255),
+    ToggleOff = Color3.fromRGB(50, 50, 65)
+}
+
+local AccentElements = {}
+local AccentTextElements = {}
+
+local function RegisterAccent(obj, isText)
+    if isText then
+        table.insert(AccentTextElements, obj)
+    else
+        table.insert(AccentElements, obj)
+    end
+end
+
+local function UpdateThemeColor(newColor)
+    Theme.Accent = newColor
+    Theme.ToggleOn = newColor
+    for _, obj in ipairs(AccentElements) do
+        if obj and obj.Parent then
+            if obj:IsA("UIStroke") then
+                TweenService:Create(obj, TweenInfo.new(0.3), {Color = newColor}):Play()
+            elseif obj:IsA("Frame") or obj:IsA("TextButton") or obj:IsA("ScrollingFrame") then
+                if obj:IsA("ScrollingFrame") then
+                    obj.ScrollBarImageColor3 = newColor
+                else
+                    TweenService:Create(obj, TweenInfo.new(0.3), {BackgroundColor3 = newColor}):Play()
+                end
+            end
+        end
+    end
+    for _, obj in ipairs(AccentTextElements) do
+        if obj and obj.Parent and obj:IsA("TextLabel") then
+            TweenService:Create(obj, TweenInfo.new(0.3), {TextColor3 = newColor}):Play()
+        end
+    end
+end
+
+local function Round(obj, rad)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, rad or 16)
+    c.Parent = obj
+    return c
+end
+
+-- ====================================================
+-- PARTICLE SYSTEM
+-- ====================================================
+local ParticleList = {}
+local ParticlesActive = true
+local CurrentParticleMode = "Snow Sparkle"
+
+local ParticleConfigs = {
+    ["Snow Sparkle"] = {color = Color3.fromRGB(255, 255, 255), sizeMin = 2, sizeMax = 5, speedX = 5, speedYMin = 10, speedYMax = 30, shape = "Square", glow = false},
+    ["Golden Shards"] = {color = Color3.fromRGB(255, 180, 0), sizeMin = 3, sizeMax = 6, speedMin = -25, speedMax = 25, shape = "Square", glow = false}
+}
+
+local function CreateParticle(parent)
+    local cfg = ParticleConfigs[CurrentParticleMode] or ParticleConfigs["Snow Sparkle"]
+    local size = math.random(cfg.sizeMin, cfg.sizeMax)
+
+    local p = Instance.new("Frame")
+    p.Size = UDim2.fromOffset(size, size)
+    p.BackgroundColor3 = cfg.color
+    p.BackgroundTransparency = 0.2
+    p.BorderSizePixel = 0
+    p.Position = UDim2.new(math.random(), 0, math.random(), 0)
+    p.Parent = parent
+
+    if cfg.shape == "Circle" then
+        Round(p, 100)
+    else
+        Round(p, 4)
+    end
+
+    if cfg.glow then
+        local stroke = Instance.new("UIStroke")
+        stroke.Color = Color3.fromRGB(255, 255, 255)
+        stroke.Transparency = 0.3
+        stroke.Thickness = 1
+        stroke.Parent = p
+    end
+
+    local velocity = Vector2.new(0, 0)
+    if cfg.speedX then
+        velocity = Vector2.new(math.random(-cfg.speedX, cfg.speedX) / 10000, math.random(cfg.speedYMin, cfg.speedYMax) / 10000)
+    else
+        velocity = Vector2.new(math.random(cfg.speedMin, cfg.speedMax) / 10000, math.random(cfg.speedMin, cfg.speedMax) / 10000)
+    end
+
+    return {obj = p, vel = velocity}
+end
+
+local function ClearParticles()
+    for _, v in pairs(ParticleList) do
+        if v.obj then v.obj:Destroy() end
+    end
+    ParticleList = {}
+end
+
+local function SetParticles(state, container)
+    ParticlesActive = state
+    ClearParticles()
+    if state then
+        for i = 1, 45 do table.insert(ParticleList, CreateParticle(container)) end
+    end
+end
+
+local function UpdateParticleMode(newMode, container)
+    CurrentParticleMode = newMode
+    local cfg = ParticleConfigs[newMode]
+    if cfg then
+        UpdateThemeColor(cfg.color)
+    end
+    if ParticlesActive then
+        SetParticles(true, container)
+    end
+end
+
+-- ====================================================
+-- DRAGGABLE FUNCTION
+-- ====================================================
+local function MakeDraggable(frame, handle)
+    handle = handle or frame
+    local dragging, dragStart, startPos
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; dragStart = input.Position; startPos = frame.Position
+            input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+        end
+    end)
+    UIS.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+-- ====================================================
+-- UI BUILDER UTILS
+-- ====================================================
+local function CreateGroupFrame(parent, title)
+    local Group = Instance.new("Frame")
+    Group.Size = UDim2.new(1, -6, 0, 0)
+    Group.AutomaticSize = Enum.AutomaticSize.Y
+    Group.BackgroundColor3 = Theme.Card
+    Group.BackgroundTransparency = 0.25
+    Group.BorderSizePixel = 0
+    Group.ZIndex = parent.ZIndex + 1
+    Group.Parent = parent
+    Round(Group, 12)
+
+    local gStroke = Instance.new("UIStroke")
+    gStroke.Color = Theme.Stroke
+    gStroke.Thickness = 1
+    gStroke.Transparency = 0.25
+    gStroke.Parent = Group
+
+    local gGrad = Instance.new("UIGradient")
+    gGrad.Rotation = 90
+    gGrad.Color = ColorSequence.new{
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(32, 32, 46)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 16, 24))
+    }
+    gGrad.Parent = Group
+
+    local gPad = Instance.new("UIPadding")
+    gPad.PaddingTop = UDim.new(0, 8)
+    gPad.PaddingBottom = UDim.new(0, 10)
+    gPad.PaddingLeft = UDim.new(0, 10)
+    gPad.PaddingRight = UDim.new(0, 10)
+    gPad.Parent = Group
+
+    local gLayout = Instance.new("UIListLayout")
+    gLayout.Padding = UDim.new(0, 6)
+    gLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    gLayout.Parent = Group
+
+    if title and title ~= "" then
+        local Header = Instance.new("Frame")
+        Header.Size = UDim2.new(1, 0, 0, 22)
+        Header.BackgroundTransparency = 1
+        Header.ZIndex = Group.ZIndex + 1
+        Header.Parent = Group
+
+        local AccentBar = Instance.new("Frame")
+        AccentBar.Size = UDim2.fromOffset(3, 14)
+        AccentBar.Position = UDim2.new(0, 0, 0.5, -7)
+        AccentBar.BackgroundColor3 = Theme.Accent
+        AccentBar.BorderSizePixel = 0
+        AccentBar.ZIndex = Header.ZIndex + 1
+        AccentBar.Parent = Header
+        Round(AccentBar, 2)
+        RegisterAccent(AccentBar, false)
+
+        local Title = Instance.new("TextLabel")
+        Title.Size = UDim2.new(1, -14, 1, 0)
+        Title.Position = UDim2.new(0, 10, 0, 0)
+        Title.Text = title:upper()
+        Title.Font = Enum.Font.GothamBold
+        Title.TextColor3 = Theme.Accent
+        Title.TextSize = 12
+        Title.TextXAlignment = Enum.TextXAlignment.Left
+        Title.BackgroundTransparency = 1
+        Title.TextStrokeTransparency = 0.6
+        Title.ZIndex = Header.ZIndex + 1
+        Title.Parent = Header
+        RegisterAccent(Title, true)
+
+        local Divider = Instance.new("Frame")
+        Divider.Size = UDim2.new(1, 0, 0, 1)
+        Divider.BackgroundColor3 = Theme.Stroke
+        Divider.BackgroundTransparency = 0.45
+        Divider.BorderSizePixel = 0
+        Divider.ZIndex = Group.ZIndex + 1
+        Divider.Parent = Group
+    end
+
+    return Group
+end
+
+local function CreateSection(parent, title)
+    local Section = Instance.new("Frame"); Section.Size = UDim2.new(1, 0, 0, 28); Section.BackgroundTransparency = 1; Section.ZIndex = parent.ZIndex + 1; Section.Parent = parent
+    local AccentDot = Instance.new("Frame"); AccentDot.Size = UDim2.fromOffset(4, 14); AccentDot.Position = UDim2.new(0, 0, 0.5, -7); AccentDot.BackgroundColor3 = Theme.Accent; AccentDot.BorderSizePixel = 0; AccentDot.ZIndex = Section.ZIndex + 1; AccentDot.Parent = Section; Round(AccentDot, 2)
+    RegisterAccent(AccentDot, false)
+    local Title = Instance.new("TextLabel"); Title.Size = UDim2.new(1, -12, 1, 0); Title.Position = UDim2.new(0, 10, 0, 0); Title.Text = title:upper(); Title.Font = Enum.Font.GothamBold; Title.TextColor3 = Theme.Accent; Title.TextSize = 12; Title.TextXAlignment = "Left"; Title.BackgroundTransparency = 1; Title.ZIndex = Section.ZIndex + 1; Title.Parent = Section
+    Title.TextStrokeTransparency = 0.6
+    RegisterAccent(Title, true)
+    return Section
+end
+
+local function CreateLabel(parent, text)
+    local LblFrame = Instance.new("Frame"); LblFrame.Size = UDim2.new(1, -4, 0, 24); LblFrame.BackgroundColor3 = Theme.CardAlt; LblFrame.BackgroundTransparency = 0.45; LblFrame.BorderSizePixel = 0; LblFrame.ZIndex = parent.ZIndex + 1; LblFrame.Parent = parent; Round(LblFrame, 6)
+    local lStroke = Instance.new("UIStroke"); lStroke.Color = Theme.Stroke; lStroke.Thickness = 0.8; lStroke.Transparency = 0.55; lStroke.Parent = LblFrame
+    local Label = Instance.new("TextLabel"); Label.Size = UDim2.new(1, -16, 1, 0); Label.Position = UDim2.new(0, 8, 0, 0); Label.Text = text; Label.Font = Enum.Font.GothamMedium; Label.TextColor3 = Theme.SubText; Label.TextSize = 13; Label.TextXAlignment = "Left"; Label.TextWrapped = true; Label.BackgroundTransparency = 1; Label.ZIndex = LblFrame.ZIndex + 1; Label.Parent = LblFrame
+    Label.TextStrokeTransparency = 0.5
+    local obj = {}
+    setmetatable(obj, {
+        __index = function(_, k)
+            if k == "Text" then return Label.Text end
+            return Label[k]
+        end,
+        __newindex = function(_, k, v)
+            if k == "Text" then
+                Label.Text = tostring(v)
+            else
+                pcall(function() Label[k] = v end)
+                pcall(function() LblFrame[k] = v end)
+            end
+        end
+    })
+    return obj
+end
+
+local function CreateToggle(parent, text, default, callback)
+    local ToggleFrame = Instance.new("Frame"); ToggleFrame.Size = UDim2.new(1, -4, 0, 38); ToggleFrame.BackgroundColor3 = Theme.CardAlt; ToggleFrame.BackgroundTransparency = 0.35; ToggleFrame.BorderSizePixel = 0; ToggleFrame.ZIndex = parent.ZIndex + 1; ToggleFrame.Parent = parent; Round(ToggleFrame, 8)
+    local tRowStroke = Instance.new("UIStroke"); tRowStroke.Color = Theme.Stroke; tRowStroke.Thickness = 0.8; tRowStroke.Transparency = 0.5; tRowStroke.Parent = ToggleFrame
+    local Label = Instance.new("TextLabel"); Label.Size = UDim2.new(1, -62, 1, 0); Label.Position = UDim2.new(0, 10, 0, 0); Label.Text = text; Label.Font = Enum.Font.GothamMedium; Label.TextColor3 = Theme.Text; Label.TextSize = 13.5; Label.TextXAlignment = "Left"; Label.BackgroundTransparency = 1; Label.ZIndex = ToggleFrame.ZIndex + 1; Label.Parent = ToggleFrame
+    Label.TextStrokeTransparency = 0.5
+
+    local ToggleBG = Instance.new("Frame"); ToggleBG.Size = UDim2.fromOffset(42, 22); ToggleBG.Position = UDim2.new(1, -50, 0.5, -11); ToggleBG.BackgroundColor3 = default and Theme.ToggleOn or Theme.ToggleOff; ToggleBG.ZIndex = ToggleFrame.ZIndex + 1; ToggleBG.Parent = ToggleFrame; Round(ToggleBG, 11)
+    RegisterAccent(ToggleBG, false)
+
+    local ToggleDot = Instance.new("Frame"); ToggleDot.Size = UDim2.fromOffset(16, 16); ToggleDot.Position = default and UDim2.new(0, 23, 0.5, -8) or UDim2.new(0, 3, 0.5, -8); ToggleDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255); ToggleDot.ZIndex = ToggleFrame.ZIndex + 2; ToggleDot.Parent = ToggleBG; Round(ToggleDot, 100)
+
+    local ToggleButton = Instance.new("TextButton"); ToggleButton.Size = UDim2.new(1, 0, 1, 0); ToggleButton.BackgroundTransparency = 1; ToggleButton.Text = ""; ToggleButton.ZIndex = ToggleFrame.ZIndex + 3; ToggleButton.Parent = ToggleFrame
+    local State = default
+
+    local obj = {State = State}
+    function obj:Set(v)
+        State = not not v
+        obj.State = State
+        TweenService:Create(ToggleBG, TweenInfo.new(0.2), {BackgroundColor3 = State and Theme.ToggleOn or Theme.ToggleOff}):Play()
+        TweenService:Create(ToggleDot, TweenInfo.new(0.2), {Position = State and UDim2.new(0, 23, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)}):Play()
+        task.spawn(callback, State)
+    end
+
+    ToggleButton.MouseButton1Click:Connect(function()
+        obj:Set(not State)
+    end)
+    if default then obj:Set(true) end
+    return obj
+end
+
+local function CreateTextBox(parent, placeholder, defaultText, callback)
+    local BoxFrame = Instance.new("Frame"); BoxFrame.Size = UDim2.new(1, -4, 0, 38); BoxFrame.BackgroundColor3 = Theme.CardAlt; BoxFrame.BackgroundTransparency = 0.35; BoxFrame.BorderSizePixel = 0; BoxFrame.ZIndex = parent.ZIndex + 1; BoxFrame.Parent = parent; Round(BoxFrame, 8)
+    local bRowStroke = Instance.new("UIStroke"); bRowStroke.Color = Theme.Stroke; bRowStroke.Thickness = 0.8; bRowStroke.Transparency = 0.5; bRowStroke.Parent = BoxFrame
+    local Label = Instance.new("TextLabel"); Label.Size = UDim2.new(1, -110, 1, 0); Label.Position = UDim2.new(0, 10, 0, 0); Label.Text = placeholder; Label.Font = Enum.Font.GothamMedium; Label.TextColor3 = Theme.Text; Label.TextSize = 13.5; Label.TextXAlignment = "Left"; Label.BackgroundTransparency = 1; Label.ZIndex = BoxFrame.ZIndex + 1; Label.Parent = BoxFrame
+    Label.TextStrokeTransparency = 0.5
+
+    local TextBox = Instance.new("TextBox"); TextBox.Size = UDim2.fromOffset(92, 26); TextBox.Position = UDim2.new(1, -100, 0.5, -13); TextBox.BackgroundColor3 = Color3.fromRGB(16, 16, 24); TextBox.TextColor3 = Color3.fromRGB(255, 255, 255); TextBox.PlaceholderText = tostring(defaultText or ""); TextBox.PlaceholderColor3 = Theme.SubText; TextBox.Text = ""; TextBox.Font = Enum.Font.GothamBold; TextBox.TextSize = 12.5; TextBox.ZIndex = BoxFrame.ZIndex + 2; TextBox.Parent = BoxFrame; Round(TextBox, 6)
+    local tbStroke = Instance.new("UIStroke"); tbStroke.Color = Theme.Stroke; tbStroke.Thickness = 1; tbStroke.Parent = TextBox
+
+    TextBox.FocusLost:Connect(function()
+        callback(TextBox.Text)
+    end)
+    return BoxFrame, TextBox
+end
+
+local function CreateSliderVolume(parent, labelText, minVal, maxVal, defaultVal, callback)
+    minVal = minVal or 0
+    maxVal = maxVal or 200
+    local currentVal = math.clamp(tonumber(defaultVal) or minVal, minVal, maxVal)
+
+    local FrameBox = Instance.new("Frame")
+    FrameBox.Size = UDim2.new(1, -4, 0, 48)
+    FrameBox.BackgroundColor3 = Theme.CardAlt
+    FrameBox.BackgroundTransparency = 0.35
+    FrameBox.BorderSizePixel = 0
+    FrameBox.ZIndex = parent.ZIndex + 1
+    FrameBox.Parent = parent
+    Round(FrameBox, 8)
+    local sRowStroke = Instance.new("UIStroke"); sRowStroke.Color = Theme.Stroke; sRowStroke.Thickness = 0.8; sRowStroke.Transparency = 0.5; sRowStroke.Parent = FrameBox
+
+    local TitleLbl = Instance.new("TextLabel")
+    TitleLbl.Size = UDim2.new(1, -76, 0, 18)
+    TitleLbl.Position = UDim2.new(0, 10, 0, 4)
+    TitleLbl.Text = labelText
+    TitleLbl.Font = Enum.Font.GothamMedium
+    TitleLbl.TextColor3 = Theme.Text
+    TitleLbl.TextSize = 13
+    TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    TitleLbl.BackgroundTransparency = 1
+    TitleLbl.ZIndex = FrameBox.ZIndex + 1
+    TitleLbl.Parent = FrameBox
+
+    local ValLbl = Instance.new("TextLabel")
+    ValLbl.Size = UDim2.new(0, 62, 0, 18)
+    ValLbl.Position = UDim2.new(1, -72, 0, 4)
+    ValLbl.Text = tostring(currentVal) .. "/" .. tostring(maxVal)
+    ValLbl.Font = Enum.Font.GothamBold
+    ValLbl.TextColor3 = Theme.Accent
+    ValLbl.TextSize = 12
+    ValLbl.TextXAlignment = Enum.TextXAlignment.Right
+    ValLbl.BackgroundTransparency = 1
+    ValLbl.ZIndex = FrameBox.ZIndex + 1
+    ValLbl.Parent = FrameBox
+    RegisterAccent(ValLbl, true)
+
+    local Track = Instance.new("Frame")
+    Track.Size = UDim2.new(1, -20, 0, 8)
+    Track.Position = UDim2.new(0, 10, 0, 30)
+    Track.BackgroundColor3 = Color3.fromRGB(16, 16, 24)
+    Track.BorderSizePixel = 0
+    Track.ZIndex = FrameBox.ZIndex + 1
+    Track.Parent = FrameBox
+    Round(Track, 4)
+    local trackStroke = Instance.new("UIStroke"); trackStroke.Color = Theme.Stroke; trackStroke.Parent = Track
+
+    local Fill = Instance.new("Frame")
+    Fill.Size = UDim2.new((currentVal - minVal) / (maxVal - minVal), 0, 1, 0)
+    Fill.BackgroundColor3 = Theme.Accent
+    Fill.BorderSizePixel = 0
+    Fill.ZIndex = Track.ZIndex + 1
+    Fill.Parent = Track
+    Round(Fill, 4)
+    RegisterAccent(Fill, false)
+
+    local Knob = Instance.new("Frame")
+    Knob.Size = UDim2.fromOffset(14, 14)
+    Knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    Knob.Position = UDim2.new((currentVal - minVal) / (maxVal - minVal), 0, 0.5, 0)
+    Knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    Knob.BorderSizePixel = 0
+    Knob.ZIndex = Track.ZIndex + 2
+    Knob.Parent = Track
+    Round(Knob, 100)
+
+    local HitBtn = Instance.new("TextButton")
+    HitBtn.Size = UDim2.new(1, -16, 0, 22)
+    HitBtn.Position = UDim2.new(0, 8, 0, 23)
+    HitBtn.BackgroundTransparency = 1
+    HitBtn.Text = ""
+    HitBtn.ZIndex = FrameBox.ZIndex + 3
+    HitBtn.Parent = FrameBox
+
+    local sliding = false
+
+    local function setVisualValue(v, fireCb)
+        local clamped = math.clamp(tonumber(v) or minVal, minVal, maxVal)
+        currentVal = clamped
+        local norm = (currentVal - minVal) / (maxVal - minVal)
+        Fill.Size = UDim2.new(norm, 0, 1, 0)
+        Knob.Position = UDim2.new(norm, 0, 0.5, 0)
+        ValLbl.Text = tostring(currentVal) .. "/" .. tostring(maxVal)
+        if fireCb and callback then pcall(callback, currentVal) end
+    end
+
+    local function applyX(xPos)
+        local absX = Track.AbsolutePosition.X
+        local absW = math.max(1, Track.AbsoluteSize.X)
+        local ratio = math.clamp((xPos - absX) / absW, 0, 1)
+        local v = math.clamp(math.floor(minVal + ratio * (maxVal - minVal) + 0.5), minVal, maxVal)
+        setVisualValue(v, true)
+    end
+
+    HitBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = true
+            applyX(input.Position.X)
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then sliding = false end
+            end)
+        end
+    end)
+
+    UIS.InputChanged:Connect(function(input)
+        if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            applyX(input.Position.X)
+        end
+    end)
+
+    return FrameBox, function(v) setVisualValue(v, false) end
+end
+
+local function CreateButton(parent, text, callback)
+    local BtnFrame = Instance.new("Frame"); BtnFrame.Size = UDim2.new(1, -4, 0, 38); BtnFrame.BackgroundTransparency = 1; BtnFrame.ZIndex = parent.ZIndex + 1; BtnFrame.Parent = parent
+    local Button = Instance.new("TextButton"); Button.Size = UDim2.new(1, 0, 1, -4); Button.Position = UDim2.new(0, 0, 0, 2); Button.BackgroundColor3 = Theme.Button; Button.TextColor3 = Theme.Text; Button.Text = text; Button.Font = Enum.Font.GothamBold; Button.TextSize = 13; Button.ZIndex = BtnFrame.ZIndex + 2; Button.Parent = BtnFrame; Round(Button, 8)
+    Button.TextStrokeTransparency = 0.5
+    local btnStroke = Instance.new("UIStroke"); btnStroke.Color = Theme.Stroke; btnStroke.Thickness = 1; btnStroke.Parent = Button
+    Button.MouseButton1Click:Connect(callback)
+    return BtnFrame
+end
+
+local function CreatePlayerPicker(parent, onSelect, infoFn)
+    local holder = Instance.new("Frame")
+    holder.Size = UDim2.new(1, -4, 0, 162)
+    holder.BackgroundTransparency = 1
+    holder.ZIndex = parent.ZIndex + 1
+    holder.Parent = parent
+
+    local search = Instance.new("TextBox")
+    search.Size = UDim2.new(1, 0, 0, 28)
+    search.BackgroundColor3 = Color3.fromRGB(18, 18, 26)
+    search.Text = ""
+    search.PlaceholderText = "Cari username / display name..."
+    search.PlaceholderColor3 = Theme.SubText
+    search.TextColor3 = Theme.Text
+    search.Font = Enum.Font.Gotham
+    search.TextSize = 11.5
+    search.ClearTextOnFocus = false
+    search.BorderSizePixel = 0
+    search.TextXAlignment = Enum.TextXAlignment.Left
+    search.ZIndex = holder.ZIndex + 1
+    search.Parent = holder
+    Round(search, 6)
+    local searchStroke = Instance.new("UIStroke"); searchStroke.Color = Theme.Stroke; searchStroke.Parent = search
+    local searchPad = Instance.new("UIPadding"); searchPad.PaddingLeft = UDim.new(0, 8); searchPad.Parent = search
+
+    local list = Instance.new("ScrollingFrame")
+    list.Size = UDim2.new(1, 0, 0, 128)
+    list.Position = UDim2.fromOffset(0, 34)
+    list.BackgroundColor3 = Color3.fromRGB(16, 16, 23)
+    list.BorderSizePixel = 0
+    list.ScrollBarThickness = 2
+    list.ScrollBarImageColor3 = Theme.Accent
+    list.CanvasSize = UDim2.new()
+    list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    list.ZIndex = holder.ZIndex + 1
+    list.Parent = holder
+    Round(list, 6)
+    local listStroke = Instance.new("UIStroke"); listStroke.Color = Theme.Stroke; listStroke.Parent = list
+    RegisterAccent(list, false)
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 4)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = list
+
+    local pad = Instance.new("UIPadding")
+    pad.PaddingTop = UDim.new(0, 4)
+    pad.PaddingLeft = UDim.new(0, 4)
+    pad.PaddingRight = UDim.new(0, 4)
+    pad.PaddingBottom = UDim.new(0, 4)
+    pad.Parent = list
+
+    local obj = {Selected = nil}
+
+    local function refresh()
+        for _, c in ipairs(list:GetChildren()) do
+            if c:IsA("Frame") then c:Destroy() end
+        end
+        local q = search.Text:lower()
+        local plrs = Players:GetPlayers()
+        table.sort(plrs, function(a, b) return a.DisplayName:lower() < b.DisplayName:lower() end)
+        for _, plr in ipairs(plrs) do
+            if plr ~= LP then
+                if q == "" or plr.Name:lower():find(q, 1, true) or plr.DisplayName:lower():find(q, 1, true) then
+                    local sel = obj.Selected == plr
+                    local tag = infoFn and infoFn(plr) or ""
+
+                    local row = Instance.new("Frame")
+                    row.Size = UDim2.new(1, 0, 0, 36)
+                    row.BackgroundColor3 = sel and Theme.Accent or Theme.Button
+                    row.BackgroundTransparency = sel and 0.65 or 0.15
+                    row.BorderSizePixel = 0
+                    row.ZIndex = list.ZIndex + 1
+                    row.Parent = list
+                    Round(row, 6)
+
+                    local rStroke = Instance.new("UIStroke")
+                    rStroke.Color = sel and Theme.Accent or Theme.Stroke
+                    rStroke.Thickness = sel and 1.2 or 0.8
+                    rStroke.Transparency = sel and 0.1 or 0.5
+                    rStroke.Parent = row
+
+                    local avatar = Instance.new("ImageLabel")
+                    avatar.Size = UDim2.fromOffset(28, 28)
+                    avatar.Position = UDim2.new(0, 5, 0.5, -14)
+                    avatar.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+                    avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. plr.UserId .. "&w=150&h=150"
+                    avatar.ZIndex = row.ZIndex + 1
+                    avatar.Parent = row
+                    Round(avatar, 100)
+                    local avStroke = Instance.new("UIStroke"); avStroke.Color = Theme.Stroke; avStroke.Parent = avatar
+
+                    local dispLbl = Instance.new("TextLabel")
+                    dispLbl.Size = UDim2.new(1, -42, 0, 15)
+                    dispLbl.Position = UDim2.new(0, 38, 0, 3)
+                    dispLbl.BackgroundTransparency = 1
+                    dispLbl.Text = plr.DisplayName .. tag
+                    dispLbl.TextColor3 = Theme.Text
+                    dispLbl.Font = Enum.Font.GothamBold
+                    dispLbl.TextSize = 11.5
+                    dispLbl.TextXAlignment = Enum.TextXAlignment.Left
+                    dispLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                    dispLbl.ZIndex = row.ZIndex + 1
+                    dispLbl.Parent = row
+
+                    local usnLbl = Instance.new("TextLabel")
+                    usnLbl.Size = UDim2.new(1, -42, 0, 13)
+                    usnLbl.Position = UDim2.new(0, 38, 0, 18)
+                    usnLbl.BackgroundTransparency = 1
+                    usnLbl.Text = "@" .. plr.Name
+                    usnLbl.TextColor3 = Theme.SubText
+                    usnLbl.Font = Enum.Font.GothamMedium
+                    usnLbl.TextSize = 10
+                    usnLbl.TextXAlignment = Enum.TextXAlignment.Left
+                    usnLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                    usnLbl.ZIndex = row.ZIndex + 1
+                    usnLbl.Parent = row
+
+                    local pickBtn = Instance.new("TextButton")
+                    pickBtn.Size = UDim2.new(1, 0, 1, 0)
+                    pickBtn.BackgroundTransparency = 1
+                    pickBtn.Text = ""
+                    pickBtn.ZIndex = row.ZIndex + 2
+                    pickBtn.Parent = row
+                    pickBtn.MouseButton1Click:Connect(function()
+                        obj.Selected = plr
+                        task.spawn(onSelect, plr)
+                        refresh()
+                    end)
+                end
+            end
+        end
+    end
+    obj.Refresh = refresh
+
+    search:GetPropertyChangedSignal("Text"):Connect(refresh)
+    Players.PlayerAdded:Connect(function() task.delay(0.3, refresh) end)
+    Players.PlayerRemoving:Connect(function(plr)
+        if obj.Selected == plr then
+            obj.Selected = nil
+            task.spawn(onSelect, nil)
+        end
+        task.delay(0.3, refresh)
+    end)
+    task.spawn(function()
+        while Gui.Parent do
+            refresh()
+            task.wait(5)
+        end
+    end)
+    return obj
+end
+
+-- ====================================================
+-- FLOATING RESTORE MENU & MAIN FRAME
+-- ====================================================
+local RestoreBtn = Instance.new("Frame")
+RestoreBtn.Size = UDim2.fromOffset(148, 40)
+RestoreBtn.Position = UDim2.new(0, 30, 0.5, -20)
+RestoreBtn.BackgroundColor3 = Theme.Main
+RestoreBtn.BackgroundTransparency = 0.2
+RestoreBtn.Visible = false
+RestoreBtn.Active = true
+RestoreBtn.ZIndex = 300
+RestoreBtn.Parent = Gui
+Round(RestoreBtn, 12)
+local restoreStroke = Instance.new("UIStroke"); restoreStroke.Color = Theme.Stroke; restoreStroke.Thickness = 1.2; restoreStroke.Parent = RestoreBtn
+
+local MinClick = Instance.new("TextButton")
+MinClick.Size = UDim2.new(1, 0, 1, 0)
+MinClick.Position = UDim2.new(0, 0, 0, 0)
+MinClick.BackgroundTransparency = 1
+MinClick.Text = "Open Ciphub"
+MinClick.Font = Enum.Font.GothamBold
+MinClick.TextColor3 = Theme.Text
+MinClick.TextSize = 15
+MinClick.TextStrokeTransparency = 0.4
+MinClick.ZIndex = 301
+MinClick.Parent = RestoreBtn
+MakeDraggable(RestoreBtn, MinClick)
+
+local TextGradient = Instance.new("UIGradient")
+TextGradient.Color = ColorSequence.new{
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 180, 0)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255))
+}
+TextGradient.Parent = MinClick
+
+task.spawn(function()
+    while Gui.Parent and task.wait(0.03) do
+        TextGradient.Offset = Vector2.new((tick() * 0.5) % 1, 0)
+    end
+end)
+
+local Main = Instance.new("Frame")
+Main.Size = UDim2.fromOffset(620, 360)
+Main.Position = UDim2.new(0.5, -310, 0.5, -180)
+Main.BackgroundColor3 = Theme.Main
+Main.BackgroundTransparency = 0.25
+Main.ClipsDescendants = true
+Main.Visible = true
+Main.Parent = Gui
+Round(Main, 20)
+
+local MainScale = Instance.new("UIScale")
+MainScale.Parent = Main
+local function updateMainScale()
+    local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+    local sx = (vp.X - 24) / 620
+    local sy = (vp.Y - 24) / 360
+    MainScale.Scale = math.clamp(math.min(sx, sy, 1), 0.45, 1)
+end
+updateMainScale()
+if workspace.CurrentCamera then
+    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateMainScale)
+end
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Theme.Stroke
+MainStroke.Thickness = 1.5
+MainStroke.Parent = Main
+
+local MainGradient = Instance.new("UIGradient")
+MainGradient.Rotation = 135
+MainGradient.Color = ColorSequence.new{
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 22, 32)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(13, 13, 19)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 22, 34))
+}
+MainGradient.Parent = Main
+
+local ParticleContainer = Instance.new("Frame")
+ParticleContainer.Name = "ParticleContainer"; ParticleContainer.Size = UDim2.new(1, 0, 1, 0); ParticleContainer.BackgroundTransparency = 1; ParticleContainer.ZIndex = 1; ParticleContainer.Parent = Main
+
+local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
+TopBar.Size = UDim2.new(1, -198, 0, 38)
+TopBar.Position = UDim2.new(0, 190, 0, 6)
+TopBar.BackgroundColor3 = Theme.Card
+TopBar.BackgroundTransparency = 0.35
+TopBar.BorderSizePixel = 0
+TopBar.ZIndex = 100
+TopBar.Parent = Main
+Round(TopBar, 10)
+local topBarStroke = Instance.new("UIStroke"); topBarStroke.Color = Theme.Stroke; topBarStroke.Thickness = 0.8; topBarStroke.Transparency = 0.45; topBarStroke.Parent = TopBar
+
+local TopBarTitle = Instance.new("TextLabel")
+TopBarTitle.Size = UDim2.new(1, -125, 1, 0)
+TopBarTitle.Position = UDim2.new(0, 44, 0, 0)
+TopBarTitle.BackgroundTransparency = 1
+TopBarTitle.Text = "KELAHIRAN KEMBALI"
+TopBarTitle.Font = Enum.Font.GothamBold
+TopBarTitle.TextColor3 = Theme.Accent
+TopBarTitle.TextSize = 12
+TopBarTitle.TextXAlignment = Enum.TextXAlignment.Left
+TopBarTitle.TextStrokeTransparency = 0.6
+TopBarTitle.ZIndex = 102
+TopBarTitle.Parent = TopBar
+RegisterAccent(TopBarTitle, true)
+
+local DragArea = Instance.new("Frame")
+DragArea.Size = UDim2.new(1, 0, 0, 44)
+DragArea.BackgroundTransparency = 1
+DragArea.ZIndex = 101
+DragArea.Parent = Main
+MakeDraggable(Main, DragArea)
+
+local RightControls = Instance.new("Frame")
+RightControls.Size = UDim2.new(0, 75, 0, 35)
+RightControls.Position = UDim2.new(1, -80, 0, 11)
+RightControls.BackgroundTransparency = 1
+RightControls.ZIndex = 110
+RightControls.Parent = Main
+
+local function CreateTopBtn(text, posX, callback, color)
+    local let = Instance.new("TextButton")
+    let.Size = UDim2.fromOffset(28, 28)
+    let.Position = UDim2.new(0, posX, 0, 0)
+    let.BackgroundColor3 = color
+    let.Text = text
+    let.Font = Enum.Font.GothamBold
+    let.TextColor3 = Color3.fromRGB(255, 255, 255)
+    let.TextSize = 13
+    let.TextStrokeTransparency = 0.5
+    Round(let, 100)
+    let.ZIndex = 111
+    let.Parent = RightControls
+    let.MouseButton1Click:Connect(callback)
+    return let
+end
+
+CreateTopBtn("-", 0, function()
+    Main.Visible = false
+    RestoreBtn.Visible = true
+    Blur.Enabled = false
+end, Color3.fromRGB(255, 189, 46))
+
+CreateTopBtn("×", 38, function()
+    Gui:Destroy()
+    if Blur then Blur:Destroy() end
+end, Color3.fromRGB(255, 95, 87))
+
+MinClick.MouseButton1Click:Connect(function()
+    Main.Visible = true
+    RestoreBtn.Visible = false
+    Blur.Enabled = true
+end)
+
+local SettingsBtn = Instance.new("TextButton")
+SettingsBtn.Size = UDim2.fromOffset(28, 28)
+SettingsBtn.Position = UDim2.new(0, 196, 0, 11)
+SettingsBtn.BackgroundColor3 = Theme.Button
+SettingsBtn.Text = "⚙"
+SettingsBtn.Font = Enum.Font.GothamBold
+SettingsBtn.TextColor3 = Theme.Accent
+SettingsBtn.TextSize = 15
+SettingsBtn.ZIndex = 110
+SettingsBtn.Parent = Main
+Round(SettingsBtn, 100)
+RegisterAccent(SettingsBtn, true)
+local SettingsStroke = Instance.new("UIStroke"); SettingsStroke.Color = Theme.Stroke; SettingsStroke.Parent = SettingsBtn
+
+-- ====================================================
+-- SIDEBAR, AVATAR & CONTENT
+-- ====================================================
+local Sidebar = Instance.new("Frame")
+Sidebar.Size = UDim2.new(0, 175, 1, -16)
+Sidebar.Position = UDim2.new(0, 8, 0, 8)
+Sidebar.BackgroundColor3 = Theme.Sidebar
+Sidebar.BackgroundTransparency = 0.4
+Sidebar.BorderSizePixel = 0
+Sidebar.ZIndex = 2
+Sidebar.Parent = Main
+Round(Sidebar, 14)
+local sideStroke = Instance.new("UIStroke"); sideStroke.Color = Theme.Stroke; sideStroke.Thickness = 0.9; sideStroke.Transparency = 0.45; sideStroke.Parent = Sidebar
+
+local LogoArea = Instance.new("Frame"); LogoArea.Size = UDim2.new(1, 0, 0, 50); LogoArea.BackgroundTransparency = 1; LogoArea.ZIndex = 3; LogoArea.Parent = Sidebar
+local LogoText = Instance.new("TextLabel"); LogoText.Size = UDim2.new(1, -20, 0, 30); LogoText.Position = UDim2.new(0, 12, 0, 12); LogoText.RichText = true; LogoText.Text = 'Ciphub<font color="rgb(255, 255, 255)">V99</font>'; LogoText.Font = Enum.Font.GothamBold; LogoText.TextColor3 = Theme.Text; LogoText.TextSize = 19; LogoText.TextXAlignment = "Left"; LogoText.BackgroundTransparency = 1; LogoText.TextStrokeTransparency = 0.4; LogoText.ZIndex = 4; LogoText.Parent = LogoArea
+
+local SidebarDivider = Instance.new("Frame")
+SidebarDivider.Size = UDim2.new(1, -24, 0, 1)
+SidebarDivider.Position = UDim2.new(0, 12, 0, 48)
+SidebarDivider.BackgroundColor3 = Theme.Stroke
+SidebarDivider.BackgroundTransparency = 0.5
+SidebarDivider.BorderSizePixel = 0
+SidebarDivider.ZIndex = 3
+SidebarDivider.Parent = Sidebar
+
+local TabHolder = Instance.new("ScrollingFrame")
+TabHolder.Size = UDim2.new(1, 0, 1, -125)
+TabHolder.Position = UDim2.new(0, 0, 0, 55)
+TabHolder.BackgroundTransparency = 1
+TabHolder.ScrollBarThickness = 0
+TabHolder.ZIndex = 3
+TabHolder.Parent = Sidebar
+local TabListLayout = Instance.new("UIListLayout"); TabListLayout.Padding = UDim.new(0, 6); TabListLayout.HorizontalAlignment = "Center"; TabListLayout.Parent = TabHolder
+
+local UserPanel = Instance.new("Frame"); UserPanel.Name = "UserPanel"; UserPanel.Size = UDim2.new(1, -16, 0, 52); UserPanel.Position = UDim2.new(0, 8, 1, -60); UserPanel.BackgroundColor3 = Color3.fromRGB(22, 22, 28); UserPanel.ZIndex = 3; UserPanel.Parent = Sidebar; Round(UserPanel, 10)
+local upStroke = Instance.new("UIStroke"); upStroke.Color = Theme.Stroke; upStroke.Parent = UserPanel
+local AvatarImg = Instance.new("ImageLabel"); AvatarImg.Size = UDim2.fromOffset(38, 38); AvatarImg.Position = UDim2.new(0, 7, 0.5, -19); AvatarImg.BackgroundColor3 = Color3.fromRGB(35, 35, 45); AvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id="..LP.UserId.."&w=150&h=150"; AvatarImg.ZIndex = 4; AvatarImg.Parent = UserPanel; Round(AvatarImg, 100)
+local DisplayNameLabel = Instance.new("TextLabel"); DisplayNameLabel.Size = UDim2.new(1, -50, 0, 16); DisplayNameLabel.Position = UDim2.new(0, 48, 0, 10); DisplayNameLabel.Text = LP.DisplayName; DisplayNameLabel.Font = Enum.Font.GothamBold; DisplayNameLabel.TextColor3 = Theme.Text; DisplayNameLabel.TextSize = 12; DisplayNameLabel.TextXAlignment = "Left"; DisplayNameLabel.TextTruncate = Enum.TextTruncate.AtEnd; DisplayNameLabel.BackgroundTransparency = 1; DisplayNameLabel.TextStrokeTransparency = 0.5; DisplayNameLabel.ZIndex = 4; DisplayNameLabel.Parent = UserPanel
+local UsernameLabel = Instance.new("TextLabel"); UsernameLabel.Size = UDim2.new(1, -50, 0, 16); UsernameLabel.Position = UDim2.new(0, 48, 0, 26); UsernameLabel.Text = "@"..LP.Name; UsernameLabel.Font = Enum.Font.GothamMedium; UsernameLabel.TextColor3 = Theme.SubText; UsernameLabel.TextSize = 10; UsernameLabel.TextXAlignment = "Left"; UsernameLabel.TextTruncate = Enum.TextTruncate.AtEnd; UsernameLabel.BackgroundTransparency = 1; UsernameLabel.TextStrokeTransparency = 0.6; UsernameLabel.ZIndex = 4; UsernameLabel.Parent = UserPanel
+
+local Content = Instance.new("Frame")
+Content.Size = UDim2.new(1, -202, 1, -56)
+Content.Position = UDim2.new(0, 192, 0, 48)
+Content.BackgroundTransparency = 1
+Content.ZIndex = 2
+Content.Parent = Main
+local Pages = {}
+
+-- ====================================================
+-- SETTINGS OVERLAY
+-- ====================================================
+local SettingsOverlay = Instance.new("ScrollingFrame")
+SettingsOverlay.Name = "SettingsOverlay"
+SettingsOverlay.Size = UDim2.new(1, -190, 1, -45)
+SettingsOverlay.Position = UDim2.new(0, 190, 1, 0)
+SettingsOverlay.BackgroundColor3 = Theme.Main
+SettingsOverlay.ZIndex = 200
+SettingsOverlay.BorderSizePixel = 0
+SettingsOverlay.ScrollBarThickness = 0
+SettingsOverlay.ClipsDescendants = true
+SettingsOverlay.Parent = Main
+Round(SettingsOverlay, 14)
+local settingsOvStroke = Instance.new("UIStroke"); settingsOvStroke.Color = Theme.Stroke; settingsOvStroke.Thickness = 1; settingsOvStroke.Parent = SettingsOverlay
+
+local SettingsLayout = Instance.new("UIListLayout"); SettingsLayout.Padding = UDim.new(0, 10); SettingsLayout.Parent = SettingsOverlay
+local SettingsPadding = Instance.new("UIPadding"); SettingsPadding.PaddingLeft = UDim.new(0, 12); SettingsPadding.PaddingRight = UDim.new(0, 12); SettingsPadding.PaddingTop = UDim.new(0, 10); SettingsPadding.Parent = SettingsOverlay
+
+local uiGroup = CreateGroupFrame(SettingsOverlay, "UI Settings")
+
+CreateToggle(uiGroup, "UI Particles & Transparency", true, function(state)
+    local trans = state and 0.25 or 0
+    TweenService:Create(Main, TweenInfo.new(0.3), {BackgroundTransparency = trans}):Play()
+    TweenService:Create(Sidebar, TweenInfo.new(0.3), {BackgroundTransparency = trans + 0.15}):Play()
+    SetParticles(state, ParticleContainer)
+end)
+
+CreateToggle(uiGroup, "Show Avatar Profile", true, function(state)
+    UserPanel.Visible = state
+end)
+
+CreateToggle(uiGroup, "UI Blur Effect", true, function(v)
+    Blur.Enabled = v
+end)
+
+local particleGroup = CreateGroupFrame(SettingsOverlay, "Particle Styles & Theme Sync ✨")
+
+CreateButton(particleGroup, "✨ Snow Sparkle (Putih Salju)", function()
+    UpdateParticleMode("Snow Sparkle", ParticleContainer)
+end)
+
+CreateButton(particleGroup, "✨ Golden Shards (Emas Mewah)", function()
+    UpdateParticleMode("Golden Shards", ParticleContainer)
+end)
+
+SetParticles(true, ParticleContainer)
+
+local settingsOpen = false
+SettingsBtn.MouseButton1Click:Connect(function()
+    settingsOpen = not settingsOpen
+    TweenService:Create(SettingsOverlay, TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = settingsOpen and UDim2.new(0, 190, 0, 45) or UDim2.new(0, 190, 1, 0)}):Play()
+end)
+
+-- ====================================================
+-- TAB SYSTEM BUILDER
+-- ====================================================
+local function CreateTab(name, icon)
+    local TabButton = Instance.new("TextButton"); TabButton.Size = UDim2.new(1, -16, 0, 38); TabButton.BackgroundColor3 = Color3.fromRGB(30, 30, 42); TabButton.BackgroundTransparency = 1; TabButton.Text = icon .. "  " .. name; TabButton.Font = Enum.Font.GothamBold; TabButton.TextColor3 = Theme.SubText; TabButton.TextSize = 13; TabButton.TextStrokeTransparency = 0.5; TabButton.ZIndex = 4; TabButton.Parent = TabHolder; Round(TabButton, 9)
+    local tStroke = Instance.new("UIStroke"); tStroke.Color = Theme.Stroke; tStroke.Thickness = 0.8; tStroke.Transparency = 0.75; tStroke.Parent = TabButton
+    local Page = Instance.new("ScrollingFrame"); Page.Size = UDim2.new(1, 0, 1, 0); Page.BackgroundTransparency = 1; Page.Visible = false; Page.ScrollBarThickness = 0; Page.ZIndex = 5; Page.Parent = Content
+    local PageLayout = Instance.new("UIListLayout"); PageLayout.Padding = UDim.new(0, 10); PageLayout.Parent = Page
+    local PagePad = Instance.new("UIPadding"); PagePad.PaddingLeft = UDim.new(0, 2); PagePad.PaddingRight = UDim.new(0, 2); PagePad.PaddingTop = UDim.new(0, 2); PagePad.Parent = Page
+
+    TabButton.MouseButton1Click:Connect(function()
+        for _, v in pairs(Pages) do
+            v.Page.Visible = false;
+            v.Button.BackgroundTransparency = 1;
+            v.Button.TextColor3 = Theme.SubText
+        end
+        Page.Visible = true;
+        TabButton.BackgroundTransparency = 0.35;
+        TabButton.TextColor3 = Theme.Accent
+        TopBarTitle.Text = name:upper()
+    end)
+
+    Pages[name] = {Page = Page, Button = TabButton, Layout = PageLayout}
+    return Page
+end
+
+local tap1 = CreateTab("Kelahiran kembali", "♻️")
+local tap2 = CreateTab("Strength", "💪")
+local tap3 = CreateTab("Killing", "⚔️")
+local tap4 = CreateTab("Boss", "👑")
+local tap5 = CreateTab("DOORS MENU", "🚪")
+
+-- Toast Notification UI
+local toastGui = Instance.new("ScreenGui")
+toastGui.Name = "CiphubToast"
+toastGui.Enabled = true
+toastGui.ResetOnSpawn = false
+toastGui.IgnoreGuiInset = true
+toastGui.DisplayOrder = 900
+toastGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+attachGui(toastGui)
+
+local function Notify(title, msg)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.fromOffset(300, 46)
+    f.AnchorPoint = Vector2.new(0.5, 0)
+    f.Position = UDim2.new(0.5, 0, 0, -60)
+    f.BackgroundColor3 = Theme.Main
+    f.BorderSizePixel = 0
+    f.Parent = toastGui
+    Round(f, 8)
+    local fStroke = Instance.new("UIStroke"); fStroke.Color = Theme.Accent; fStroke.Parent = f
+
+    local tLbl = Instance.new("TextLabel")
+    tLbl.Size = UDim2.new(1, -12, 0, 20)
+    tLbl.Position = UDim2.fromOffset(8, 3)
+    tLbl.BackgroundTransparency = 1
+    tLbl.Text = title
+    tLbl.TextColor3 = Theme.Accent
+    tLbl.Font = Enum.Font.GothamBold
+    tLbl.TextSize = 13
+    tLbl.TextXAlignment = Enum.TextXAlignment.Left
+    tLbl.Parent = f
+
+    local mLbl = Instance.new("TextLabel")
+    mLbl.Size = UDim2.new(1, -12, 0, 18)
+    mLbl.Position = UDim2.fromOffset(8, 23)
+    mLbl.BackgroundTransparency = 1
+    mLbl.Text = msg or ""
+    mLbl.TextColor3 = Theme.Text
+    mLbl.Font = Enum.Font.Gotham
+    mLbl.TextSize = 12
+    mLbl.TextXAlignment = Enum.TextXAlignment.Left
+    mLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    mLbl.Parent = f
+
+    TweenService:Create(f, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.new(0.5, 0, 0, 12)}):Play()
+    task.delay(5, function()
+        TweenService:Create(f, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.new(0.5, 0, 0, -60)}):Play()
+        task.wait(0.35)
+        f:Destroy()
+    end)
+end
+
+-- Loop render partikel & ukuran canvas UI
+RunService.RenderStepped:Connect(function()
+    pcall(function()
+        if ParticlesActive then
+            for _, p in pairs(ParticleList) do
+                local pos = p.obj.Position; local newX, newY = pos.X.Scale + p.vel.X, pos.Y.Scale + p.vel.Y
+                if newX > 1 then newX = 0 elseif newX < 0 then newX = 1 end
+                if newY > 1 then newY = 0 elseif newY < 0 then newY = 1 end
+                p.obj.Position = UDim2.new(newX, 0, newY, 0)
+            end
+        end
+
+        for _, data in pairs(Pages) do
+            if data.Page then data.Page.CanvasSize = UDim2.new(0, 0, 0, data.Layout.AbsoluteContentSize.Y + 24) end
+        end
+        SettingsOverlay.CanvasSize = UDim2.new(0, 0, 0, SettingsLayout.AbsoluteContentSize.Y + 24)
+        TabHolder.CanvasSize = UDim2.new(0, 0, 0, TabListLayout.AbsoluteContentSize.Y + 10)
+    end)
+end)
+
+-- Aktifkan tab awal
+Pages["Kelahiran kembali"].Button.BackgroundTransparency = 0.35
+Pages["Kelahiran kembali"].Button.TextColor3 = Theme.Accent
+TopBarTitle.Text = "KELAHIRAN KEMBALI"
+Pages["Kelahiran kembali"].Page.Visible = true
+Main.Visible = true
+
+return {
+    Gui = Gui,
+    Main = Main,
+    Pages = Pages,
+    Tabs = {
+        KelahiranKembali = tap1,
+        Strength = tap2,
+        Killing = tap3,
+        Boss = tap4,
+        DoorsMenu = tap5,
+    },
+    Controls = {
+        CreateGroupFrame = CreateGroupFrame,
+        CreateSection = CreateSection,
+        CreateLabel = CreateLabel,
+        CreateToggle = CreateToggle,
+        CreateTextBox = CreateTextBox,
+        CreateSliderVolume = CreateSliderVolume,
+        CreateButton = CreateButton,
+        CreatePlayerPicker = CreatePlayerPicker,
+    },
+    Notify = Notify,
+    IsReady = true,
+}
